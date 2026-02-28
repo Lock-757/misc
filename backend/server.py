@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,9 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 
 ROOT_DIR = Path(__file__).parent
@@ -25,46 +26,530 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Gemini 3 Pro Configuration
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
+
+# ============= MODELS =============
+
+class NicheIdea(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    niche_name: str
+    difficulty: str  # "Easy", "Medium", "Hard"
+    profit_potential: str  # "$1k-5k/month", "$5k-20k/month", etc.
+    competition_level: str  # "Low", "Medium", "High"
+    trending_score: int  # 1-10
+    popular_products: List[str]
+    target_audience: str
+    why_profitable: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
+class ProductIdea(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_name: str
+    niche: str
+    product_type: str  # "Planner", "Template", "Printable", etc.
+    description: str
+    suggested_price_low: float
+    suggested_price_high: float
+    bundle_ideas: List[str]
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class ListingOptimization(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_name: str
+    optimized_title: str
+    tags: List[str]  # 13 tags
+    description: str
+    keywords: List[str]
+    seo_score: int  # 1-100
+    attributes_suggestions: List[str]
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class SocialMediaContent(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_name: str
+    platform: str  # "Pinterest", "TikTok", "Instagram", "Facebook"
+    content_type: str  # "Pin Description", "Video Script", "Reel Ideas", etc.
+    content: str
+    hashtags: List[str]
+    posting_tips: List[str]
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class SavedProduct(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_name: str
+    niche: str
+    product_type: str
+    pricing_strategy: str
+    listing_optimization_id: Optional[str] = None
+    social_content_ids: List[str] = Field(default_factory=list)
+    notes: Optional[str] = None
+    status: str = Field(default="planning")  # "planning", "creating", "listed", "scaling"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+# ============= REQUEST MODELS =============
+
+class NicheRequest(BaseModel):
+    focus_area: Optional[str] = None  # e.g., "easy and profitable"
+    
+
+class ProductIdeaRequest(BaseModel):
+    niche: str
+    product_type: Optional[str] = None
+
+
+class ListingOptimizationRequest(BaseModel):
+    product_name: str
+    product_description: str
+    niche: str
+
+
+class SocialMediaRequest(BaseModel):
+    product_name: str
+    product_description: str
+    platform: str  # "Pinterest", "TikTok", "Instagram", "Facebook", "All"
+
+
+class SaveProductRequest(BaseModel):
+    product_name: str
+    niche: str
+    product_type: str
+    pricing_strategy: str
+    notes: Optional[str] = None
+
+
+# ============= AI HELPER FUNCTIONS =============
+
+async def generate_with_gemini(prompt: str, session_id: str = None) -> str:
+    """Generate content using Gemini 3 Pro"""
+    try:
+        if session_id is None:
+            session_id = str(uuid.uuid4())
+        
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=session_id,
+            system_message="You are an expert Etsy digital download strategist with deep knowledge of 2025 trends, SEO, and scaling strategies."
+        ).with_model("gemini", "gemini-3-pro-preview")
+        
+        user_message = UserMessage(text=prompt)
+        response = await chat.send_message(user_message)
+        
+        return response
+    except Exception as e:
+        logging.error(f"Gemini API error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"AI generation failed: {str(e)}")
+
+
+# ============= API ENDPOINTS =============
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Etsy Store Builder Pro API - Your Legacy Platform"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+# NICHE RESEARCH ENDPOINTS
+@api_router.post("/niches/generate", response_model=List[NicheIdea])
+async def generate_niches(request: NicheRequest):
+    """Generate profitable niche ideas based on 2025 Etsy trends"""
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    prompt = f"""Generate 5 profitable Etsy digital download niches for 2025. Focus on: {request.focus_area or 'easy to start and highly profitable'}.
+
+Based on real 2025 data showing top niches:
+- Digital Planners ($66k/month potential)
+- Printable Trackers ($3-5k/month)
+- Canva Templates ($1.6k+/month)
+- Coloring Pages/Educational ($1k+/month)
+- Wall Art/Digital Stickers
+
+For each niche, provide in JSON array format:
+[
+  {{
+    "niche_name": "specific niche name",
+    "difficulty": "Easy/Medium/Hard",
+    "profit_potential": "$X-Y/month based on real data",
+    "competition_level": "Low/Medium/High",
+    "trending_score": 1-10,
+    "popular_products": ["product 1", "product 2", "product 3"],
+    "target_audience": "who buys these",
+    "why_profitable": "key reasons with 2025 trends"
+  }}
+]
+
+Return ONLY valid JSON array, no markdown or explanations."""
+
+    response = await generate_with_gemini(prompt)
     
-    return status_checks
+    # Parse response and create niche objects
+    import json
+    try:
+        # Clean response if it has markdown code blocks
+        clean_response = response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+        clean_response = clean_response.strip()
+        
+        niches_data = json.loads(clean_response)
+        niches = []
+        for niche_data in niches_data:
+            niche = NicheIdea(**niche_data)
+            # Save to database
+            doc = niche.model_dump()
+            doc['created_at'] = doc['created_at'].isoformat()
+            await db.niches.insert_one(doc)
+            niches.append(niche)
+        
+        return niches
+    except json.JSONDecodeError as e:
+        logging.error(f"JSON parse error: {str(e)}, Response: {response}")
+        raise HTTPException(status_code=500, detail="Failed to parse AI response")
+
+
+@api_router.get("/niches", response_model=List[NicheIdea])
+async def get_niches():
+    """Get all saved niches"""
+    niches = await db.niches.find({}, {"_id": 0}).to_list(100)
+    for niche in niches:
+        if isinstance(niche['created_at'], str):
+            niche['created_at'] = datetime.fromisoformat(niche['created_at'])
+    return niches
+
+
+# PRODUCT IDEAS ENDPOINTS
+@api_router.post("/products/generate", response_model=List[ProductIdea])
+async def generate_product_ideas(request: ProductIdeaRequest):
+    """Generate specific product ideas for a niche"""
+    
+    prompt = f"""Generate 5 specific digital product ideas for Etsy in the niche: {request.niche}
+{f'Product type focus: {request.product_type}' if request.product_type else ''}
+
+For each product, provide in JSON array format:
+[
+  {{
+    "product_name": "specific product name (50-60 chars)",
+    "niche": "{request.niche}",
+    "product_type": "Planner/Template/Printable/Coloring/Educational/etc",
+    "description": "detailed description highlighting unique features",
+    "suggested_price_low": 3.99,
+    "suggested_price_high": 9.99,
+    "bundle_ideas": ["bundle idea 1", "bundle idea 2", "bundle idea 3"]
+  }}
+]
+
+Include mix of low-ticket ($1-5) and bundle-worthy items. Return ONLY valid JSON array."""
+
+    response = await generate_with_gemini(prompt)
+    
+    import json
+    try:
+        clean_response = response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+        clean_response = clean_response.strip()
+        
+        products_data = json.loads(clean_response)
+        products = []
+        for product_data in products_data:
+            product = ProductIdea(**product_data)
+            doc = product.model_dump()
+            doc['created_at'] = doc['created_at'].isoformat()
+            await db.product_ideas.insert_one(doc)
+            products.append(product)
+        
+        return products
+    except json.JSONDecodeError as e:
+        logging.error(f"JSON parse error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to parse AI response")
+
+
+# LISTING OPTIMIZATION ENDPOINTS
+@api_router.post("/listings/optimize", response_model=ListingOptimization)
+async def optimize_listing(request: ListingOptimizationRequest):
+    """Generate SEO-optimized listing with title, tags, and description"""
+    
+    prompt = f"""Create an SEO-optimized Etsy listing for:
+Product: {request.product_name}
+Description: {request.product_description}
+Niche: {request.niche}
+
+Follow 2025 Etsy SEO best practices:
+- Title: 50-60 characters, most important keywords first
+- Tags: All 13 tags, mix of broad and long-tail keywords
+- Description: First 160 chars optimized for Google, detailed features
+- Keywords: High-volume search terms from eRank-style analysis
+- Attributes: Specific categories and properties
+- SEO Score: Rate 1-100 based on optimization quality
+
+Return in JSON format:
+{{
+  "product_name": "{request.product_name}",
+  "optimized_title": "SEO title here",
+  "tags": ["tag1", "tag2", ... 13 total],
+  "description": "full optimized description",
+  "keywords": ["keyword1", "keyword2", etc],
+  "seo_score": 85,
+  "attributes_suggestions": ["Color: Multiple", "Format: PDF", etc]
+}}
+
+Return ONLY valid JSON."""
+
+    response = await generate_with_gemini(prompt)
+    
+    import json
+    try:
+        clean_response = response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+        clean_response = clean_response.strip()
+        
+        listing_data = json.loads(clean_response)
+        listing = ListingOptimization(**listing_data)
+        doc = listing.model_dump()
+        doc['created_at'] = doc['created_at'].isoformat()
+        await db.listing_optimizations.insert_one(doc)
+        
+        return listing
+    except json.JSONDecodeError as e:
+        logging.error(f"JSON parse error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to parse AI response")
+
+
+@api_router.get("/listings", response_model=List[ListingOptimization])
+async def get_listings():
+    """Get all optimized listings"""
+    listings = await db.listing_optimizations.find({}, {"_id": 0}).to_list(100)
+    for listing in listings:
+        if isinstance(listing['created_at'], str):
+            listing['created_at'] = datetime.fromisoformat(listing['created_at'])
+    return listings
+
+
+# SOCIAL MEDIA CONTENT ENDPOINTS
+@api_router.post("/social/generate", response_model=List[SocialMediaContent])
+async def generate_social_content(request: SocialMediaRequest):
+    """Generate free social media content for visibility"""
+    
+    platforms = ["Pinterest", "TikTok", "Instagram", "Facebook"] if request.platform == "All" else [request.platform]
+    
+    all_content = []
+    
+    for platform in platforms:
+        if platform == "Pinterest":
+            content_type = "Pin Description & Strategy"
+            specific_prompt = """Pinterest is THE best platform for digital products. Create:
+- Compelling pin description (500 chars max)
+- 10 relevant hashtags
+- Posting tips for maximum reach
+Focus: Keywords, product benefits, clear CTA"""
+        
+        elif platform == "TikTok":
+            content_type = "Video Script & Ideas"
+            specific_prompt = """TikTok works great for behind-the-scenes and demos. Create:
+- 30-second video script showing product use
+- Hook in first 3 seconds
+- 15 trending hashtags
+- Posting tips (best times, trends)"""
+        
+        elif platform == "Instagram":
+            content_type = "Reel Script & Post Ideas"
+            specific_prompt = """Instagram Reels drive traffic to Etsy. Create:
+- Reel script (15-30 seconds)
+- Carousel post ideas
+- 20 hashtags
+- Story ideas
+- Link in bio strategy"""
+        
+        else:  # Facebook
+            content_type = "Group Post & Ad Ideas"
+            specific_prompt = """Facebook groups are goldmines for digital products. Create:
+- Engaging group post (no spammy)
+- Free content ideas to build trust
+- Low-cost ad suggestions
+- Community engagement tips"""
+        
+        prompt = f"""Generate {platform} content for this Etsy product:
+Product: {request.product_name}
+Description: {request.product_description}
+
+{specific_prompt}
+
+Return in JSON format:
+{{
+  "product_name": "{request.product_name}",
+  "platform": "{platform}",
+  "content_type": "{content_type}",
+  "content": "main content here (description/script/post)",
+  "hashtags": ["hashtag1", "hashtag2", etc],
+  "posting_tips": ["tip 1", "tip 2", "tip 3"]
+}}
+
+Return ONLY valid JSON."""
+
+        response = await generate_with_gemini(prompt, session_id=f"social_{platform.lower()}")
+        
+        import json
+        try:
+            clean_response = response.strip()
+            if clean_response.startswith("```"):
+                clean_response = clean_response.split("```")[1]
+                if clean_response.startswith("json"):
+                    clean_response = clean_response[4:]
+            clean_response = clean_response.strip()
+            
+            content_data = json.loads(clean_response)
+            content = SocialMediaContent(**content_data)
+            doc = content.model_dump()
+            doc['created_at'] = doc['created_at'].isoformat()
+            await db.social_content.insert_one(doc)
+            all_content.append(content)
+            
+        except json.JSONDecodeError as e:
+            logging.error(f"JSON parse error for {platform}: {str(e)}")
+            continue
+    
+    if not all_content:
+        raise HTTPException(status_code=500, detail="Failed to generate social content")
+    
+    return all_content
+
+
+@api_router.get("/social", response_model=List[SocialMediaContent])
+async def get_social_content():
+    """Get all social media content"""
+    content = await db.social_content.find({}, {"_id": 0}).to_list(100)
+    for item in content:
+        if isinstance(item['created_at'], str):
+            item['created_at'] = datetime.fromisoformat(item['created_at'])
+    return content
+
+
+# SAVED PRODUCTS / STORE DASHBOARD
+@api_router.post("/store/products", response_model=SavedProduct)
+async def save_product(request: SaveProductRequest):
+    """Save a product to your store dashboard"""
+    product = SavedProduct(**request.model_dump())
+    doc = product.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    doc['updated_at'] = doc['updated_at'].isoformat()
+    await db.saved_products.insert_one(doc)
+    return product
+
+
+@api_router.get("/store/products", response_model=List[SavedProduct])
+async def get_saved_products():
+    """Get all saved products"""
+    products = await db.saved_products.find({}, {"_id": 0}).to_list(100)
+    for product in products:
+        if isinstance(product['created_at'], str):
+            product['created_at'] = datetime.fromisoformat(product['created_at'])
+        if isinstance(product['updated_at'], str):
+            product['updated_at'] = datetime.fromisoformat(product['updated_at'])
+    return products
+
+
+@api_router.put("/store/products/{product_id}")
+async def update_product_status(product_id: str, status: str):
+    """Update product status"""
+    result = await db.saved_products.update_one(
+        {"id": product_id},
+        {"$set": {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return {"message": "Status updated"}
+
+
+@api_router.delete("/store/products/{product_id}")
+async def delete_product(product_id: str):
+    """Delete a saved product"""
+    result = await db.saved_products.delete_one({"id": product_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return {"message": "Product deleted"}
+
+
+# STRATEGY & INSIGHTS
+@api_router.get("/strategy/scaling")
+async def get_scaling_strategy():
+    """Get 30-day quick scaling roadmap"""
+    
+    prompt = """Create a detailed 30-day Etsy digital download scaling plan based on 2025 best practices.
+
+Include:
+Week 1: Initial setup, first 10 products, niche validation
+Week 2: SEO optimization, bundle creation, pricing strategy
+Week 3: Social media launch (Pinterest, TikTok), first sales tactics
+Week 4: Scaling ads, product variations, revenue optimization
+
+For each week provide:
+- Specific daily actions
+- Goals to achieve
+- Success metrics
+- Common pitfalls to avoid
+
+Return as structured text (markdown format)."""
+
+    response = await generate_with_gemini(prompt, session_id="scaling_strategy")
+    return {"strategy": response}
+
+
+@api_router.get("/strategy/best-practices")
+async def get_best_practices():
+    """Get comprehensive best practices guide"""
+    
+    return {
+        "best_practices": {
+            "seo": {
+                "title": "Use 50-60 characters, keywords first",
+                "tags": "All 13 tags, mix broad + long-tail",
+                "description": "First 160 chars for Google SEO",
+                "keywords": "Research with eRank, EverBee",
+                "attributes": "Fill all applicable fields"
+            },
+            "pricing": {
+                "low_ticket": "$1-5 for reviews and organic reach",
+                "high_ticket": "$50-60 bundles for higher AOV",
+                "strategy": "Start low, bundle high"
+            },
+            "product_creation": {
+                "tools": ["Canva (templates)", "ChatGPT (ideas)", "Photoshop"],
+                "frequency": "Upload 10-20 products initially, then weekly",
+                "quality": "High-res mockups, unique designs",
+                "testing": "PDF Escape for one-off tests"
+            },
+            "social_media": {
+                "pinterest": "Best for digital products - create Pins showing mockups",
+                "tiktok": "Demo videos, behind-the-scenes",
+                "instagram": "Reels, stories, link in bio",
+                "facebook": "Groups, free value, community building"
+            },
+            "scaling": {
+                "phase_1": "0-10 products: Niche validation",
+                "phase_2": "10-30 products: SEO + organic",
+                "phase_3": "30+ products: Ads + bundles",
+                "target": "$1k first month, $5k by month 3"
+            }
+        }
+    }
+
 
 # Include the router in the main app
 app.include_router(api_router)
