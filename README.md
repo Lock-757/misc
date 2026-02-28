@@ -120,6 +120,11 @@ This is your **legacy project** - a complete solution that combines cutting-edge
 - `POST /api/social/generate` - Generate social media content
 - `GET /api/social` - Get all social content
 
+### Store & Product Analysis 🆕
+- `POST /api/analysis/store` - Analyze product and simulate revenue
+- `GET /api/analysis/store` - Get all store analyses
+- `GET /api/analysis/compare/{niche}` - Compare products in specific niche
+
 ### Store Management
 - `POST /api/store/products` - Save a product
 - `GET /api/store/products` - Get all saved products
