@@ -8,6 +8,7 @@ import ListingOptimizer from './pages/ListingOptimizer';
 import SocialMedia from './pages/SocialMedia';
 import StoreTracker from './pages/StoreTracker';
 import Resources from './pages/Resources';
+import StoreAnalyzer from './pages/StoreAnalyzer';
 
 function App() {
   return (
