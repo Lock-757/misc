@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp } from 'lucide-react';
+import { Home, Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, BarChart3 } from 'lucide-react';
 
 const Layout = ({ children, title }) => {
   const location = useLocation();
