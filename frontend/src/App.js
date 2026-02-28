@@ -22,6 +22,7 @@ function App() {
           <Route path="/social" element={<SocialMedia />} />
           <Route path="/store" element={<StoreTracker />} />
           <Route path="/resources" element={<Resources />} />
+          <Route path="/analyzer" element={<StoreAnalyzer />} />
         </Routes>
       </BrowserRouter>
     </div>
