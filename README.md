@@ -55,7 +55,7 @@ This is your **legacy project** - a complete solution that combines cutting-edge
 - Analytics dashboard
 - Product notes and organization
 
-### 6. **Resources Library**
+### 7. **Resources Library**
 - 2025 Best Practices Guide
 - 30-Day Scaling Roadmap (AI-generated)
 - Recommended tools and resources
