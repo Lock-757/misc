@@ -13,6 +13,14 @@ const Dashboard = () => {
       stat: '$66k/month potential'
     },
     {
+      title: 'Analyze Similar Stores',
+      description: 'Simulate revenue & competitive insights',
+      icon: BarChart3,
+      path: '/analyzer',
+      color: 'from-indigo-500 to-indigo-600',
+      stat: 'AI Market Analysis'
+    },
+    {
       title: 'Generate Product Ideas',
       description: 'Get specific, sellable digital products',
       icon: Package,
@@ -49,7 +57,7 @@ const Dashboard = () => {
       description: 'Proven strategies and resources',
       icon: BookOpen,
       path: '/resources',
-      color: 'from-indigo-500 to-indigo-600',
+      color: 'from-emerald-500 to-emerald-600',
       stat: '30-day roadmap'
     }
   ];
