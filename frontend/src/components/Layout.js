@@ -7,6 +7,7 @@ const Layout = ({ children, title }) => {
   const navigation = [
     { name: 'Dashboard', path: '/', icon: Home },
     { name: 'Niche Research', path: '/niches', icon: Lightbulb },
+    { name: 'Store Analyzer', path: '/analyzer', icon: BarChart3 },
     { name: 'Product Ideas', path: '/products', icon: Package },
     { name: 'Listing Optimizer', path: '/optimize', icon: Sparkles },
     { name: 'Social Media', path: '/social', icon: Share2 },
