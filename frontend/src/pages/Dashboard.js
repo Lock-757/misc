@@ -1,6 +1,6 @@
 import Layout from '../components/Layout';
 import { Link } from 'react-router-dom';
-import { Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, DollarSign, Target } from 'lucide-react';
+import { Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, DollarSign, Target, BarChart3 } from 'lucide-react';
 
 const Dashboard = () => {
   const quickActions = [
