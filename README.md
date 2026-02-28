@@ -18,13 +18,23 @@ This is your **legacy project** - a complete solution that combines cutting-edge
 - Target audience identification
 - Popular product recommendations per niche
 
-### 2. **Product Ideas Generator**
+### 2. **Store & Product Analyzer** 🆕
+- **Competitor Analysis** - Analyze similar stores and products
+- **Revenue Simulation** - Conservative, realistic, and optimistic scenarios
+- **Success Probability Scoring** - Data-driven success predictions (1-100)
+- **Market Positioning** - Understand where you stand vs competitors
+- **Optimization Recommendations** - 5+ actionable steps to improve
+- **Price Analysis** - Compare against market averages
+- **Common Tags & Patterns** - Learn from successful competitors
+- **Market Gaps Identification** - Find opportunities others miss
+
+### 3. **Product Ideas Generator**
 - Generate specific, sellable product ideas
 - Pricing strategy recommendations (low-ticket vs high-ticket)
 - Bundle ideas for maximizing revenue
 - Customizable by niche and product type
 
-### 3. **Listing Optimizer**
+### 4. **Listing Optimizer**
 - SEO-optimized titles (50-60 characters)
 - All 13 tags with long-tail keywords
 - Descriptions optimized for Google (first 160 chars)
