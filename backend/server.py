@@ -574,6 +574,162 @@ async def get_best_practices():
     }
 
 
+# STORE & PRODUCT ANALYSIS ENDPOINTS
+@api_router.post("/analysis/store", response_model=StoreAnalysis)
+async def analyze_store_product(request: StoreAnalysisRequest):
+    """Analyze similar stores/products and simulate potential performance"""
+    
+    similar_products_text = ""
+    if request.similar_products and len(request.similar_products) > 0:
+        similar_products_text = f"\nCompetitor products to analyze: {', '.join(request.similar_products)}"
+    
+    prompt = f"""Analyze this Etsy digital product and provide comprehensive market insights:
+
+Product: {request.product_name}
+Niche: {request.niche}
+Current Price: ${request.current_price}
+Description: {request.product_description}
+{similar_products_text}
+
+Provide a detailed analysis in JSON format:
+{{
+  "product_name": "{request.product_name}",
+  "niche": "{request.niche}",
+  "current_price": {request.current_price},
+  "competitor_analysis": {{
+    "average_competitor_price": 8.99,
+    "price_positioning": "Below/At/Above market average",
+    "common_tags": ["tag1", "tag2", "tag3"],
+    "successful_patterns": ["pattern 1", "pattern 2"],
+    "market_gaps": "What competitors are missing",
+    "top_performers": ["What makes top sellers successful"]
+  }},
+  "revenue_simulation": {{
+    "conservative_scenario": {{
+      "monthly_sales": 50,
+      "monthly_revenue": 450,
+      "assumptions": "10 sales/week with SEO optimization"
+    }},
+    "realistic_scenario": {{
+      "monthly_sales": 150,
+      "monthly_revenue": 1350,
+      "assumptions": "With good SEO + some social media"
+    }},
+    "optimistic_scenario": {{
+      "monthly_sales": 400,
+      "monthly_revenue": 3600,
+      "assumptions": "Excellent SEO + active social + Etsy ads"
+    }}
+  }},
+  "success_probability": 75,
+  "optimization_recommendations": [
+    "Specific action 1 to improve performance",
+    "Specific action 2 based on competitor analysis",
+    "Specific action 3 for pricing strategy",
+    "Specific action 4 for SEO",
+    "Specific action 5 for marketing"
+  ],
+  "market_positioning": "Clear positioning strategy vs competitors",
+  "estimated_monthly_revenue": {{
+    "low": 450.0,
+    "mid": 1350.0,
+    "high": 3600.0
+  }}
+}}
+
+Base analysis on 2025 Etsy market data and digital download trends. Return ONLY valid JSON."""
+
+    response = await generate_with_gemini(prompt, session_id=f"analysis_{request.product_name}")
+    
+    import json
+    try:
+        clean_response = response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+        clean_response = clean_response.strip()
+        
+        analysis_data = json.loads(clean_response)
+        analysis = StoreAnalysis(**analysis_data)
+        
+        # Save to database
+        doc = analysis.model_dump()
+        doc['created_at'] = doc['created_at'].isoformat()
+        await db.store_analyses.insert_one(doc)
+        
+        return analysis
+    except json.JSONDecodeError as e:
+        logging.error(f"JSON parse error: {str(e)}, Response: {response}")
+        raise HTTPException(status_code=500, detail="Failed to parse AI response")
+
+
+@api_router.get("/analysis/store", response_model=List[StoreAnalysis])
+async def get_store_analyses():
+    """Get all store analyses"""
+    analyses = await db.store_analyses.find({}, {"_id": 0}).to_list(100)
+    for analysis in analyses:
+        if isinstance(analysis['created_at'], str):
+            analysis['created_at'] = datetime.fromisoformat(analysis['created_at'])
+    return analyses
+
+
+@api_router.get("/analysis/compare/{niche}")
+async def compare_niche_products(niche: str):
+    """Get comparison data for products in a specific niche"""
+    
+    prompt = f"""Provide market comparison data for the {niche} niche on Etsy digital downloads in 2025:
+
+Return JSON with:
+{{
+  "niche": "{niche}",
+  "market_overview": {{
+    "total_sellers": "estimated number",
+    "average_price": 7.99,
+    "price_range": "$3-$25",
+    "top_selling_price_point": "$6.99-$8.99",
+    "market_saturation": "Low/Medium/High",
+    "growth_trend": "Growing/Stable/Declining"
+  }},
+  "top_performers": [
+    {{
+      "product_type": "type of product",
+      "estimated_monthly_sales": 500,
+      "price_point": 8.99,
+      "key_features": ["feature 1", "feature 2"]
+    }}
+  ],
+  "pricing_strategy": {{
+    "entry_price": 3.99,
+    "sweet_spot": 7.99,
+    "premium_price": 19.99,
+    "bundle_price": 49.99
+  }},
+  "success_factors": ["factor 1", "factor 2", "factor 3"],
+  "common_mistakes": ["mistake 1", "mistake 2"],
+  "opportunities": ["opportunity 1", "opportunity 2"]
+}}
+
+Return ONLY valid JSON."""
+
+    response = await generate_with_gemini(prompt, session_id=f"compare_{niche}")
+    
+    import json
+    try:
+        clean_response = response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+        clean_response = clean_response.strip()
+        
+        comparison_data = json.loads(clean_response)
+        return comparison_data
+    except json.JSONDecodeError as e:
+        logging.error(f"JSON parse error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to parse AI response")
+
+
 # Include the router in the main app
 app.include_router(api_router)
 
