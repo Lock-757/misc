@@ -49,7 +49,7 @@ This is your **legacy project** - a complete solution that combines cutting-edge
 - **Facebook** - Group posts and community strategies
 - All focused on FREE visibility tactics
 
-### 5. **Store Tracker**
+### 6. **Store Tracker**
 - Manage products through their lifecycle
 - Track status: Planning → Creating → Listed → Scaling
 - Analytics dashboard
