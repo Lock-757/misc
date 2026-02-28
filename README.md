@@ -42,7 +42,7 @@ This is your **legacy project** - a complete solution that combines cutting-edge
 - Attribute recommendations
 - SEO scoring (1-100)
 
-### 4. **Social Media Content Generator**
+### 5. **Social Media Content Generator**
 - **Pinterest** - Best for digital products (pin descriptions, hashtags)
 - **TikTok** - Demo video scripts and ideas
 - **Instagram** - Reel scripts and carousel post ideas
