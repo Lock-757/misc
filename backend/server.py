@@ -145,6 +145,14 @@ class SaveProductRequest(BaseModel):
     notes: Optional[str] = None
 
 
+class StoreAnalysisRequest(BaseModel):
+    product_name: str
+    niche: str
+    current_price: float
+    product_description: str
+    similar_products: Optional[List[str]] = None  # Optional list of competitor product names
+
+
 # ============= AI HELPER FUNCTIONS =============
 
 async def generate_with_gemini(prompt: str, session_id: str = None) -> str:
