@@ -99,6 +99,21 @@ class SavedProduct(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class StoreAnalysis(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_name: str
+    niche: str
+    current_price: float
+    competitor_analysis: Dict[str, Any]
+    revenue_simulation: Dict[str, Any]
+    success_probability: int  # 1-100
+    optimization_recommendations: List[str]
+    market_positioning: str
+    estimated_monthly_revenue: Dict[str, float]  # low, mid, high estimates
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
 # ============= REQUEST MODELS =============
 
 class NicheRequest(BaseModel):
