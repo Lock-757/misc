@@ -1,6 +1,6 @@
 import Layout from '../components/Layout';
 import { Link } from 'react-router-dom';
-import { Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, DollarSign, Target, BarChart3 } from 'lucide-react';
+import { Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, DollarSign, Target, BarChart3, Rocket } from 'lucide-react';
 
 const Dashboard = () => {
   const quickActions = [
@@ -80,18 +80,19 @@ const Dashboard = () => {
           </p>
           <div className="flex flex-wrap gap-4">
             <Link
-              to="/niches"
-              className="bg-white text-purple-600 px-6 py-3 rounded-lg font-semibold hover:bg-purple-50 transition-colors shadow-lg"
-              data-testid="start-research-btn"
+              to="/quick-start"
+              className="bg-white text-purple-600 px-6 py-3 rounded-lg font-semibold hover:bg-purple-50 transition-colors shadow-lg flex items-center space-x-2"
+              data-testid="quick-start-btn"
             >
-              Start Niche Research →
+              <Rocket className="w-5 h-5" />
+              <span>Start 30-Day Guide →</span>
             </Link>
             <Link
-              to="/resources"
+              to="/niches"
               className="bg-purple-700 text-white px-6 py-3 rounded-lg font-semibold hover:bg-purple-800 transition-colors"
-              data-testid="view-resources-btn"
+              data-testid="start-research-btn"
             >
-              View 30-Day Roadmap
+              Jump to Niche Research
             </Link>
           </div>
         </div>

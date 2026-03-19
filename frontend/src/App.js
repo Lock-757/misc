@@ -9,6 +9,7 @@ import SocialMedia from './pages/SocialMedia';
 import StoreTracker from './pages/StoreTracker';
 import Resources from './pages/Resources';
 import StoreAnalyzer from './pages/StoreAnalyzer';
+import QuickStartGuide from './pages/QuickStartGuide';
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/quick-start" element={<QuickStartGuide />} />
           <Route path="/niches" element={<NicheResearch />} />
           <Route path="/products" element={<ProductIdeas />} />
           <Route path="/optimize" element={<ListingOptimizer />} />
