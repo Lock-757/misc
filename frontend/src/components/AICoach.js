@@ -65,8 +65,9 @@ const AICoach = () => {
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 bg-gradient-to-r from-purple-600 to-pink-600 text-white p-4 rounded-full shadow-2xl hover:shadow-3xl transition-all z-50 flex items-center space-x-2"
+        className="fixed bottom-20 right-6 bg-gradient-to-r from-purple-600 to-pink-600 text-white p-4 rounded-full shadow-2xl hover:shadow-3xl transition-all z-50 flex items-center space-x-2"
         data-testid="ai-coach-button"
+        style={{ bottom: '5rem' }}
       >
         <MessageCircle className="w-6 h-6" />
         <span className="font-semibold">AI Coach</span>
@@ -75,7 +76,7 @@ const AICoach = () => {
   }
 
   return (
-    <div className="fixed bottom-6 right-6 w-96 bg-white rounded-2xl shadow-2xl z-50 flex flex-col" style={{ height: '600px' }} data-testid="ai-coach-chat">
+    <div className="fixed bottom-20 right-6 w-96 bg-white rounded-2xl shadow-2xl z-50 flex flex-col" style={{ height: '600px', bottom: '5rem' }} data-testid="ai-coach-chat">
       {/* Header */}
       <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white p-4 rounded-t-2xl flex items-center justify-between">
         <div className="flex items-center space-x-2">
