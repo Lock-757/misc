@@ -153,6 +153,17 @@ class StoreAnalysisRequest(BaseModel):
     similar_products: Optional[List[str]] = None  # Optional list of competitor product names
 
 
+class AIChatRequest(BaseModel):
+    message: str
+    context: Optional[Dict[str, Any]] = None  # User context (current page, progress, etc.)
+    session_id: Optional[str] = None
+
+
+class DailyTasksRequest(BaseModel):
+    day_number: int  # Which day in the 30-day journey (1-30)
+    completed_tasks: Optional[List[str]] = Field(default_factory=list)
+
+
 # ============= AI HELPER FUNCTIONS =============
 
 async def generate_with_gemini(prompt: str, session_id: str = None) -> str:
@@ -728,6 +739,205 @@ Return ONLY valid JSON."""
     except json.JSONDecodeError as e:
         logging.error(f"JSON parse error: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to parse AI response")
+
+
+# AI SUCCESS COACH ENDPOINTS
+@api_router.post("/coach/chat")
+async def ai_coach_chat(request: AIChatRequest):
+    """AI Success Coach - Answers questions and provides guidance"""
+    
+    # Build context-aware prompt
+    context_info = ""
+    if request.context:
+        context_info = f"\n\nUser Context: {request.context}"
+    
+    session_id = request.session_id or str(uuid.uuid4())
+    
+    prompt = f"""You are an expert Etsy Success Coach helping someone build a profitable digital download store.
+
+Your role:
+- Answer questions clearly and encouragingly
+- Provide specific, actionable advice
+- Keep responses concise (2-4 paragraphs max)
+- Be supportive and motivational
+- Reference the 30-day plan when relevant
+- Use 2025 Etsy best practices
+
+User Question: {request.message}
+{context_info}
+
+Provide a helpful, encouraging response that gives specific next steps."""
+
+    response = await generate_with_gemini(prompt, session_id=f"coach_{session_id}")
+    
+    return {
+        "message": response,
+        "session_id": session_id,
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+
+
+# DAILY TASKS ENDPOINTS
+@api_router.post("/tasks/daily")
+async def get_daily_tasks(request: DailyTasksRequest):
+    """Generate daily tasks based on 30-day journey"""
+    
+    day = request.day_number
+    
+    # Define tasks for different phases
+    if day <= 7:
+        phase = "Week 1: Foundation"
+        tasks = [
+            {
+                "id": f"day{day}_1",
+                "title": "Use Niche Research Tool",
+                "description": "Generate and evaluate 3-5 niche ideas",
+                "priority": "high",
+                "estimated_time": "30 min",
+                "tool": "/niches"
+            },
+            {
+                "id": f"day{day}_2",
+                "title": "Research Competitors on Etsy",
+                "description": "Find 3 successful products in your chosen niche",
+                "priority": "high",
+                "estimated_time": "45 min",
+                "tool": None
+            },
+            {
+                "id": f"day{day}_3",
+                "title": "Read SUCCESS_GUIDE.md",
+                "description": "Review Week 1 section thoroughly",
+                "priority": "medium",
+                "estimated_time": "20 min",
+                "tool": "/resources"
+            }
+        ]
+    elif day <= 14:
+        phase = "Week 2: Creation"
+        tasks = [
+            {
+                "id": f"day{day}_1",
+                "title": "Create 1 Product in Canva",
+                "description": "Use a template and customize it heavily",
+                "priority": "high",
+                "estimated_time": "2-3 hours",
+                "tool": None
+            },
+            {
+                "id": f"day{day}_2",
+                "title": "Generate Product Ideas",
+                "description": "Use platform to get 5 new product concepts",
+                "priority": "medium",
+                "estimated_time": "15 min",
+                "tool": "/products"
+            },
+            {
+                "id": f"day{day}_3",
+                "title": "Learn Canva Techniques",
+                "description": "Watch 1 tutorial video to improve skills",
+                "priority": "low",
+                "estimated_time": "20 min",
+                "tool": "/resources"
+            }
+        ]
+    elif day <= 21:
+        phase = "Week 3: Launch"
+        tasks = [
+            {
+                "id": f"day{day}_1",
+                "title": "Optimize 1 Listing",
+                "description": "Use Listing Optimizer for perfect SEO",
+                "priority": "high",
+                "estimated_time": "30 min",
+                "tool": "/optimize"
+            },
+            {
+                "id": f"day{day}_2",
+                "title": "List Product on Etsy",
+                "description": "Create listing with optimized title, tags, description",
+                "priority": "high",
+                "estimated_time": "45 min",
+                "tool": None
+            },
+            {
+                "id": f"day{day}_3",
+                "title": "Create Pinterest Content",
+                "description": "Generate pin descriptions and post 3 pins",
+                "priority": "high",
+                "estimated_time": "30 min",
+                "tool": "/social"
+            }
+        ]
+    else:  # Week 4+
+        phase = "Week 4+: Scale"
+        tasks = [
+            {
+                "id": f"day{day}_1",
+                "title": "Create 1 New Product",
+                "description": "Keep building your inventory",
+                "priority": "high",
+                "estimated_time": "2 hours",
+                "tool": "/products"
+            },
+            {
+                "id": f"day{day}_2",
+                "title": "Post 5 Pinterest Pins",
+                "description": "Consistent daily marketing",
+                "priority": "high",
+                "estimated_time": "20 min",
+                "tool": "/social"
+            },
+            {
+                "id": f"day{day}_3",
+                "title": "Check Etsy Stats",
+                "description": "Review views, favorites, and adjust strategy",
+                "priority": "medium",
+                "estimated_time": "15 min",
+                "tool": "/store"
+            }
+        ]
+    
+    return {
+        "day": day,
+        "phase": phase,
+        "tasks": tasks,
+        "motivation": get_daily_motivation(day),
+        "completed": request.completed_tasks
+    }
+
+
+def get_daily_motivation(day: int) -> str:
+    """Get motivational message based on day"""
+    motivations = {
+        1: "🎯 Day 1! You're starting your journey to financial freedom. Every expert was once a beginner.",
+        7: "🎉 Week 1 Complete! You've learned more than 90% of people who never start. Keep going!",
+        14: "💪 Halfway through Week 2! Your first products are taking shape. This is real progress!",
+        21: "🚀 Week 3 Done! You're launching products. The hard part is behind you!",
+        30: "🏆 30 Days! You've built a foundation. Most first sales happen in weeks 5-8. Stay consistent!"
+    }
+    
+    if day in motivations:
+        return motivations[day]
+    elif day <= 7:
+        return "💡 Focus on learning today. Research thoroughly - it pays off later!"
+    elif day <= 14:
+        return "🎨 Creation mode! Don't aim for perfect, aim for done. You'll improve with each product."
+    elif day <= 21:
+        return "📈 Launch week! Every listing is a seed planted. They grow over time!"
+    else:
+        return "⚡ Consistency wins! Small daily actions compound into big results."
+
+
+@api_router.get("/tasks/streak")
+async def get_task_streak():
+    """Get user's task completion streak (would need user authentication for real tracking)"""
+    # Placeholder - in production, track per user
+    return {
+        "current_streak": 0,
+        "longest_streak": 0,
+        "total_tasks_completed": 0
+    }
 
 
 # Include the router in the main app

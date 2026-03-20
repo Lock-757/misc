@@ -1,6 +1,7 @@
 import Layout from '../components/Layout';
 import { Link } from 'react-router-dom';
 import { Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, DollarSign, Target, BarChart3, Rocket } from 'lucide-react';
+import DailyTasks from '../components/DailyTasks';
 
 const Dashboard = () => {
   const quickActions = [
@@ -113,6 +114,11 @@ const Dashboard = () => {
             </div>
           );
         })}
+      </div>
+
+      {/* Daily Tasks */}
+      <div className="mb-8">
+        <DailyTasks dayNumber={1} />
       </div>
 
       {/* Quick Actions */}

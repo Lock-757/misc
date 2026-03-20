@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Home, Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, BarChart3 } from 'lucide-react';
+import AICoach from './AICoach';
 
 const Layout = ({ children, title }) => {
   const location = useLocation();
@@ -93,6 +94,9 @@ const Layout = ({ children, title }) => {
           </div>
         </div>
       </footer>
+
+      {/* AI Coach - Available on all pages */}
+      <AICoach />
     </div>
   );
 };
