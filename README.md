@@ -211,7 +211,7 @@ EMERGENT_LLM_KEY=sk-emergent-1Cd4136096d5bB7F8D
 
 Frontend (.env):
 ```
-REACT_APP_BACKEND_URL=https://your-app-name.preview.emergentagent.com
+REACT_APP_BACKEND_URL=https://niche-research-hub-1.preview.emergentagent.com
 WDS_SOCKET_PORT=443
 ENABLE_HEALTH_CHECK=false
 ```

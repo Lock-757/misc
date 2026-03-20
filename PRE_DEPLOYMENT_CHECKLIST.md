@@ -4,7 +4,7 @@
 **Date**: February 28, 2025  
 **Version**: 1.0.0  
 **Environment**: Production Ready  
-**Deployment Target**: https://legacy-store-builder.preview.emergentagent.com
+**Deployment Target**: https://niche-research-hub-1.preview.emergentagent.com
 
 ---
 
@@ -468,7 +468,7 @@
 
 ## 🚀 DEPLOYMENT STATUS
 
-**Platform URL**: https://legacy-store-builder.preview.emergentagent.com
+**Platform URL**: https://niche-research-hub-1.preview.emergentagent.com
 
 **Status**: ✅ **LIVE AND OPERATIONAL**
 
@@ -562,7 +562,7 @@ The **Etsy Store Builder Pro** platform has been:
 ## 🎯 IMMEDIATE NEXT STEPS
 
 **RIGHT NOW**:
-1. Go to: https://legacy-store-builder.preview.emergentagent.com
+1. Go to: https://niche-research-hub-1.preview.emergentagent.com
 2. Click "Start 30-Day Guide"
 3. Read Day 1-2 instructions
 4. Generate 5 niche ideas
