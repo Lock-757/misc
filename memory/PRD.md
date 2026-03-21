@@ -1,0 +1,137 @@
+# Etsy Store Builder Pro - Product Requirements Document
+
+## Original Problem Statement
+Build a legacy project - an expert store builder for Etsy digital downloads. Create a platform that helps research profitable niches, develop product strategies, and provides a clear, step-by-step path to success for the user's wife to generate income.
+
+## Target User
+Primary user: User's wife - needs an easy-to-use platform to build an Etsy digital download business with AI assistance.
+
+## Core Requirements
+1. Research and develop strategies for Etsy digital download stores
+2. Break processes into easy-to-achieve small steps
+3. Analyze and simulate similar stores/products
+4. AI Success Coach for guidance
+5. Daily Task Manager for consistency
+6. Resource Hub with helpful links
+
+---
+
+## What's Been Implemented
+
+### Phase 1: Core Platform (Complete)
+- [x] FastAPI backend with MongoDB
+- [x] React frontend with Tailwind CSS
+- [x] Niche Research Tool (AI-powered)
+- [x] Product Ideas Generator
+- [x] Listing Optimizer (SEO)
+- [x] Social Media Content Generator
+- [x] Store & Product Analyzer
+- [x] Store Tracker for products
+
+### Phase 2: Support Features (Complete)
+- [x] AI Success Coach (chat widget)
+- [x] Daily Task Manager
+- [x] Resource Hub with external links
+- [x] Quick Start Guide
+- [x] SUCCESS_GUIDE.md documentation
+
+### Phase 3: AI Tools System (Complete - March 21, 2026)
+- [x] **15 AI Tools** integrated into AI Coach:
+  
+  **Research Tools:**
+  - search_etsy: Search Etsy for products, pricing, trends
+  - search_pinterest: Find design inspiration and trends
+  - analyze_trends: Market trend analysis for keywords
+  
+  **Database Tools:**
+  - save_niche: Save promising niches to tracker
+  - save_product_idea: Store product ideas
+  - get_saved_research: Retrieve all saved data
+  - update_task: Mark tasks complete
+  - log_milestone: Record achievements
+  
+  **Planning Tools:**
+  - create_daily_plan: Personalized daily tasks
+  - set_goal: Set weekly/monthly goals
+  - get_progress: View overall stats
+  
+  **Content Tools:**
+  - draft_listing: Create listing structures
+  - draft_email: Customer email templates
+  - create_social_post: Social media content
+  
+  **Export Tools:**
+  - export_research: Export all data as summary
+
+- [x] Apple-style AI Coach UI with:
+  - Smart action categories
+  - One-tap tool triggers
+  - Clean, modern interface
+  - Tool execution indicators
+
+---
+
+## Architecture
+
+```
+/app
+├── backend/
+│   ├── server.py      # FastAPI with 25+ endpoints
+│   ├── tools.py       # AI Tool system (15 tools)
+│   └── requirements.txt
+├── frontend/
+│   └── src/
+│       ├── components/
+│       │   ├── AICoach.js    # Smart AI with tools
+│       │   ├── Layout.js
+│       │   └── DailyTasks.js
+│       └── pages/
+│           ├── Dashboard.js
+│           ├── NicheResearch.js
+│           ├── ProductIdeas.js
+│           ├── ListingOptimizer.js
+│           ├── StoreAnalyzer.js
+│           ├── SocialMedia.js
+│           ├── StoreTracker.js
+│           ├── Resources.js
+│           └── QuickStartGuide.js
+├── README.md
+├── SUCCESS_GUIDE.md
+└── PLATFORM_REVIEW.md
+```
+
+---
+
+## Pending/Backlog
+
+### P1 (High Priority)
+- [ ] Daily Tasks Persistence - Save checklist progress across sessions
+
+### P2 (Medium Priority)
+- [ ] Custom domain integration
+- [ ] User authentication system
+- [ ] Export to PDF feature
+
+### P3 (Future)
+- [ ] Etsy API integration (if user gets API key)
+- [ ] Image generation for mockups
+- [ ] Advanced analytics dashboard
+
+---
+
+## Known Issues
+1. **Preview Gateway Sleep** - Emergent platform puts idle previews to sleep. Users need to "wake up" the app from app.emergent.sh
+2. **Mobile App Bug** - NSURLErrorDomain -1002 on iOS Emergent app (platform issue, not app code)
+
+---
+
+## Tech Stack
+- **Backend:** FastAPI, Python, Motor (async MongoDB)
+- **Frontend:** React, Tailwind CSS, Axios
+- **AI:** Gemini 3 Pro via emergentintegrations
+- **Database:** MongoDB
+
+---
+
+## Deployment Status
+✅ Ready for deployment - All health checks passed

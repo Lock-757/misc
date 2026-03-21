@@ -4,12 +4,15 @@ from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import json
+import re
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone
 from emergentintegrations.llm.chat import LlmChat, UserMessage
+from tools import ToolExecutor, get_tools_prompt, AVAILABLE_TOOLS
 
 
 ROOT_DIR = Path(__file__).parent
@@ -741,40 +744,108 @@ Return ONLY valid JSON."""
         raise HTTPException(status_code=500, detail="Failed to parse AI response")
 
 
-# AI SUCCESS COACH ENDPOINTS
+# AI SUCCESS COACH ENDPOINTS WITH TOOLS
 @api_router.post("/coach/chat")
 async def ai_coach_chat(request: AIChatRequest):
-    """AI Success Coach - Answers questions and provides guidance"""
+    """AI Success Coach with tool capabilities - Can DO things, not just talk"""
     
-    # Build context-aware prompt
+    # Initialize tool executor
+    tool_executor = ToolExecutor(db)
+    
+    # Build context-aware prompt with tools
     context_info = ""
     if request.context:
         context_info = f"\n\nUser Context: {request.context}"
     
     session_id = request.session_id or str(uuid.uuid4())
     
+    tools_prompt = get_tools_prompt()
+    
     prompt = f"""You are an expert Etsy Success Coach helping someone build a profitable digital download store.
 
-Your role:
-- Answer questions clearly and encouragingly
-- Provide specific, actionable advice
-- Keep responses concise (2-4 paragraphs max)
-- Be supportive and motivational
-- Reference the 30-day plan when relevant
-- Use 2025 Etsy best practices
+{tools_prompt}
 
-User Question: {request.message}
+Your personality:
+- Warm, encouraging, and knowledgeable
+- Give specific, actionable advice
+- Keep responses concise but helpful
+- When a task can be automated, use a tool
+- Celebrate small wins
+
+User Message: {request.message}
 {context_info}
 
-Provide a helpful, encouraging response that gives specific next steps."""
+If using a tool, respond ONLY with the JSON tool call.
+Otherwise, provide a helpful, encouraging response."""
 
     response = await generate_with_gemini(prompt, session_id=f"coach_{session_id}")
     
+    # Check if response contains a tool call
+    tool_result = None
+    final_response = response
+    
+    # Try to parse tool call from response
+    try:
+        # Look for JSON in response - handle nested objects
+        clean_response = response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+            clean_response = clean_response.strip()
+        
+        # Try to parse the whole response as JSON first
+        tool_call = None
+        if clean_response.startswith("{") and "tool" in clean_response:
+            tool_call = json.loads(clean_response)
+        
+        if tool_call and "tool" in tool_call:
+            if "tool" in tool_call:
+                # Execute the tool
+                tool_name = tool_call["tool"]
+                tool_params = tool_call.get("params", {})
+                
+                tool_result = await tool_executor.execute(tool_name, tool_params)
+                
+                # Generate follow-up response with tool results
+                followup_prompt = f"""You just executed a tool for the user. Here are the results:
+
+Tool: {tool_name}
+Results: {json.dumps(tool_result, indent=2)}
+
+Original user message: {request.message}
+
+Now provide a friendly, helpful summary of what you did and the results. Keep it concise and actionable."""
+
+                final_response = await generate_with_gemini(followup_prompt, session_id=f"coach_{session_id}_followup")
+    except (json.JSONDecodeError, AttributeError, KeyError) as e:
+        # Not a tool call, use original response
+        logger.info(f"No tool call detected: {str(e)}")
+        pass
+    
     return {
-        "message": response,
+        "message": final_response,
         "session_id": session_id,
+        "tool_used": tool_result.get("result") if tool_result and tool_result.get("success") else None,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+
+
+@api_router.get("/coach/tools")
+async def get_available_tools():
+    """Get list of available tools for the AI Coach"""
+    return {
+        "tools": AVAILABLE_TOOLS,
+        "categories": ["research", "database", "planning", "content", "export"]
+    }
+
+
+@api_router.post("/coach/tool")
+async def execute_tool_directly(tool_name: str, params: Dict[str, Any] = {}):
+    """Execute a tool directly (for power users)"""
+    tool_executor = ToolExecutor(db)
+    result = await tool_executor.execute(tool_name, params)
+    return result
 
 
 # DAILY TASKS ENDPOINTS
