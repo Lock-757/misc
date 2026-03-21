@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,15 +7,18 @@ import os
 import logging
 import json
 import re
+import io
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 from tools import ToolExecutor, get_tools_prompt, AVAILABLE_TOOLS
 from scout_memory import ScoutMemory, ScoutSettings
 from scout_evolution import ToolEvolution, FullAutonomyGuard
+from etsy_integration import EtsyOAuth, EtsyClient, EtsyTokenManager
+from pdf_export import PDFExporter
 
 
 ROOT_DIR = Path(__file__).parent
@@ -1141,7 +1145,402 @@ async def get_task_streak():
     }
 
 
-# Include the router in the main app
+
+# Include the router in the main app - MUST BE AFTER ALL ROUTES
+# (Moved to end of file)
+
+
+# ============= ETSY API INTEGRATION =============
+
+ETSY_API_KEY = os.environ.get('ETSY_API_KEY')
+ETSY_REDIRECT_URI = os.environ.get('ETSY_REDIRECT_URI', '')
+
+@api_router.get("/etsy/status")
+async def get_etsy_status():
+    """Check Etsy connection status"""
+    token_manager = EtsyTokenManager(db)
+    tokens = await token_manager.get_tokens()
+    
+    return {
+        "configured": bool(ETSY_API_KEY),
+        "connected": tokens is not None and tokens.get('access_token') is not None,
+        "shop_id": tokens.get('shop_id') if tokens else None,
+        "api_key_set": bool(ETSY_API_KEY),
+        "redirect_uri_set": bool(ETSY_REDIRECT_URI)
+    }
+
+
+@api_router.get("/etsy/auth/url")
+async def get_etsy_auth_url():
+    """Get Etsy OAuth authorization URL"""
+    if not ETSY_API_KEY:
+        raise HTTPException(status_code=400, detail="ETSY_API_KEY not configured")
+    if not ETSY_REDIRECT_URI:
+        raise HTTPException(status_code=400, detail="ETSY_REDIRECT_URI not configured")
+    
+    oauth = EtsyOAuth(ETSY_API_KEY, ETSY_REDIRECT_URI)
+    auth_data = oauth.get_authorization_url()
+    
+    # Store state for verification
+    await db.etsy_oauth_states.insert_one({
+        "state": auth_data["state"],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
+    return auth_data
+
+
+@api_router.get("/etsy/auth/callback")
+async def etsy_oauth_callback(code: str, state: str):
+    """Handle OAuth callback from Etsy"""
+    if not ETSY_API_KEY:
+        raise HTTPException(status_code=400, detail="ETSY_API_KEY not configured")
+    
+    # Verify state
+    stored_state = await db.etsy_oauth_states.find_one({"state": state})
+    if not stored_state:
+        raise HTTPException(status_code=400, detail="Invalid state parameter")
+    
+    # Clean up state
+    await db.etsy_oauth_states.delete_one({"state": state})
+    
+    oauth = EtsyOAuth(ETSY_API_KEY, ETSY_REDIRECT_URI)
+    
+    try:
+        # Exchange code for tokens
+        tokens = await oauth.exchange_code(code, state)
+        
+        # Get user info to find shop
+        client = EtsyClient(ETSY_API_KEY, tokens['access_token'])
+        user_info = await client.get_me()
+        user_id = user_info.get('user_id')
+        
+        # Get shop info
+        shop_info = await client.get_shop_by_owner(user_id)
+        shop_id = shop_info.get('results', [{}])[0].get('shop_id') if shop_info.get('results') else None
+        
+        # Save tokens
+        token_manager = EtsyTokenManager(db)
+        await token_manager.save_tokens(
+            user_id="default",
+            access_token=tokens['access_token'],
+            refresh_token=tokens['refresh_token'],
+            expires_in=tokens['expires_in'],
+            shop_id=shop_id
+        )
+        
+        return {
+            "success": True,
+            "message": "Etsy connected successfully!",
+            "shop_id": shop_id
+        }
+    except Exception as e:
+        logger.error(f"Etsy OAuth error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@api_router.delete("/etsy/disconnect")
+async def disconnect_etsy():
+    """Disconnect Etsy integration"""
+    token_manager = EtsyTokenManager(db)
+    await token_manager.clear_tokens()
+    return {"success": True, "message": "Etsy disconnected"}
+
+
+@api_router.get("/etsy/shop")
+async def get_etsy_shop():
+    """Get connected shop info"""
+    token_manager = EtsyTokenManager(db)
+    tokens = await token_manager.get_tokens()
+    
+    if not tokens or not tokens.get('access_token'):
+        raise HTTPException(status_code=401, detail="Etsy not connected")
+    
+    client = EtsyClient(ETSY_API_KEY, tokens['access_token'])
+    client.shop_id = tokens.get('shop_id')
+    
+    return await client.get_shop()
+
+
+@api_router.get("/etsy/listings")
+async def get_etsy_listings(
+    state: str = "active",
+    limit: int = Query(default=25, le=100),
+    offset: int = 0
+):
+    """Get shop listings from Etsy"""
+    token_manager = EtsyTokenManager(db)
+    tokens = await token_manager.get_tokens()
+    
+    if not tokens or not tokens.get('access_token'):
+        raise HTTPException(status_code=401, detail="Etsy not connected")
+    
+    client = EtsyClient(ETSY_API_KEY, tokens['access_token'])
+    client.shop_id = tokens.get('shop_id')
+    
+    return await client.get_listings(state=state, limit=limit, offset=offset)
+
+
+@api_router.get("/etsy/orders")
+async def get_etsy_orders(
+    limit: int = Query(default=25, le=100),
+    offset: int = 0
+):
+    """Get shop orders/receipts from Etsy"""
+    token_manager = EtsyTokenManager(db)
+    tokens = await token_manager.get_tokens()
+    
+    if not tokens or not tokens.get('access_token'):
+        raise HTTPException(status_code=401, detail="Etsy not connected")
+    
+    client = EtsyClient(ETSY_API_KEY, tokens['access_token'])
+    client.shop_id = tokens.get('shop_id')
+    
+    return await client.get_receipts(limit=limit, offset=offset)
+
+
+@api_router.get("/etsy/dashboard")
+async def get_etsy_dashboard():
+    """Get comprehensive Etsy dashboard data"""
+    token_manager = EtsyTokenManager(db)
+    tokens = await token_manager.get_tokens()
+    
+    if not tokens or not tokens.get('access_token'):
+        raise HTTPException(status_code=401, detail="Etsy not connected")
+    
+    client = EtsyClient(ETSY_API_KEY, tokens['access_token'])
+    client.shop_id = tokens.get('shop_id')
+    
+    return await client.get_dashboard_data()
+
+
+# ============= PDF EXPORT ENDPOINTS =============
+
+@api_router.get("/export/research")
+async def export_research_pdf():
+    """Export research data as PDF"""
+    exporter = PDFExporter()
+    pdf_bytes = await exporter.export_research_report(db)
+    
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=research_report_{datetime.now().strftime('%Y%m%d')}.pdf"
+        }
+    )
+
+
+@api_router.get("/export/progress")
+async def export_progress_pdf():
+    """Export progress report as PDF"""
+    exporter = PDFExporter()
+    pdf_bytes = await exporter.export_progress_report(db)
+    
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=progress_report_{datetime.now().strftime('%Y%m%d')}.pdf"
+        }
+    )
+
+
+@api_router.get("/export/daily-plan/{day}")
+async def export_daily_plan_pdf(day: int):
+    """Export daily plan as PDF"""
+    # Generate tasks for the day
+    if day <= 7:
+        tasks = [
+            {"task": "Use Niche Research Tool - Generate 3-5 niche ideas", "priority": "high", "time": "30 min"},
+            {"task": "Research competitors on Etsy - Find 3 successful products", "priority": "high", "time": "45 min"},
+            {"task": "Review SUCCESS_GUIDE.md - Read Week 1 section", "priority": "medium", "time": "20 min"}
+        ]
+    elif day <= 14:
+        tasks = [
+            {"task": "Create 1 product in Canva", "priority": "high", "time": "2-3 hours"},
+            {"task": "Generate product ideas using the platform", "priority": "medium", "time": "15 min"},
+            {"task": "Learn Canva techniques - Watch 1 tutorial", "priority": "low", "time": "20 min"}
+        ]
+    elif day <= 21:
+        tasks = [
+            {"task": "Optimize 1 listing with the Listing Optimizer", "priority": "high", "time": "30 min"},
+            {"task": "List product on Etsy", "priority": "high", "time": "45 min"},
+            {"task": "Create Pinterest content - 3 pins", "priority": "high", "time": "30 min"}
+        ]
+    else:
+        tasks = [
+            {"task": "Create 1 new product variation", "priority": "high", "time": "1.5 hours"},
+            {"task": "Post 5 pins on Pinterest", "priority": "high", "time": "15 min"},
+            {"task": "Review Etsy stats and adjust strategy", "priority": "medium", "time": "10 min"}
+        ]
+    
+    exporter = PDFExporter()
+    pdf_bytes = await exporter.export_daily_plan(day, tasks)
+    
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=day_{day}_plan.pdf"
+        }
+    )
+
+
+# ============= DAILY TASKS PERSISTENCE =============
+
+class DailyTaskUpdate(BaseModel):
+    task_id: str
+    completed: bool
+
+
+class DailyTasksState(BaseModel):
+    day_number: int
+    tasks: List[Dict[str, Any]]
+
+
+@api_router.get("/tasks/today")
+async def get_today_tasks():
+    """Get today's tasks with completion status"""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    
+    # Check if we have saved state for today
+    saved_state = await db.daily_tasks_state.find_one(
+        {"date": today},
+        {"_id": 0}
+    )
+    
+    if saved_state:
+        return saved_state
+    
+    # Calculate day number based on first use
+    first_use = await db.daily_tasks_state.find_one(
+        {},
+        sort=[("created_at", 1)]
+    )
+    
+    if first_use:
+        first_date = datetime.fromisoformat(first_use['created_at'].replace('Z', '+00:00'))
+        day_number = (datetime.now(timezone.utc) - first_date).days + 1
+    else:
+        day_number = 1
+    
+    # Generate tasks for the day
+    if day_number <= 7:
+        phase = "Foundation"
+        tasks = [
+            {"id": f"d{day_number}_1", "task": "Use Niche Research Tool", "description": "Generate and evaluate 3-5 niche ideas", "priority": "high", "time": "30 min", "completed": False},
+            {"id": f"d{day_number}_2", "task": "Research Competitors", "description": "Find 3 successful products in your niche", "priority": "high", "time": "45 min", "completed": False},
+            {"id": f"d{day_number}_3", "task": "Review Resources", "description": "Read today's section of SUCCESS_GUIDE", "priority": "medium", "time": "20 min", "completed": False}
+        ]
+    elif day_number <= 14:
+        phase = "Creation"
+        tasks = [
+            {"id": f"d{day_number}_1", "task": "Create 1 Product", "description": "Design a product in Canva", "priority": "high", "time": "2 hrs", "completed": False},
+            {"id": f"d{day_number}_2", "task": "Generate Ideas", "description": "Use Product Ideas tool for concepts", "priority": "medium", "time": "15 min", "completed": False},
+            {"id": f"d{day_number}_3", "task": "Learn & Improve", "description": "Watch 1 Canva tutorial", "priority": "low", "time": "20 min", "completed": False}
+        ]
+    elif day_number <= 21:
+        phase = "Launch"
+        tasks = [
+            {"id": f"d{day_number}_1", "task": "Optimize Listing", "description": "Use Listing Optimizer for SEO", "priority": "high", "time": "30 min", "completed": False},
+            {"id": f"d{day_number}_2", "task": "Publish on Etsy", "description": "List your product on Etsy", "priority": "high", "time": "45 min", "completed": False},
+            {"id": f"d{day_number}_3", "task": "Social Media", "description": "Create and post 3 Pinterest pins", "priority": "high", "time": "30 min", "completed": False}
+        ]
+    else:
+        phase = "Scale"
+        tasks = [
+            {"id": f"d{day_number}_1", "task": "New Product", "description": "Create a new product or variation", "priority": "high", "time": "1.5 hrs", "completed": False},
+            {"id": f"d{day_number}_2", "task": "Marketing", "description": "Post 5 pins on Pinterest", "priority": "high", "time": "15 min", "completed": False},
+            {"id": f"d{day_number}_3", "task": "Analytics", "description": "Review Etsy stats and adjust", "priority": "medium", "time": "10 min", "completed": False}
+        ]
+    
+    # Save initial state
+    state = {
+        "date": today,
+        "day_number": day_number,
+        "phase": phase,
+        "tasks": tasks,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.daily_tasks_state.insert_one(state)
+    
+    return {
+        "date": today,
+        "day_number": day_number,
+        "phase": phase,
+        "tasks": tasks
+    }
+
+
+@api_router.put("/tasks/update")
+async def update_task_completion(update: DailyTaskUpdate):
+    """Update a task's completion status"""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    
+    result = await db.daily_tasks_state.update_one(
+        {"date": today, "tasks.id": update.task_id},
+        {
+            "$set": {
+                "tasks.$.completed": update.completed,
+                "tasks.$.completed_at": datetime.now(timezone.utc).isoformat() if update.completed else None
+            }
+        }
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    # Get updated state
+    return await get_today_tasks()
+
+
+@api_router.get("/tasks/streak")
+async def get_task_streak():
+    """Get task completion streak"""
+    # Get all days with completed tasks
+    all_states = await db.daily_tasks_state.find(
+        {},
+        {"_id": 0, "date": 1, "tasks": 1}
+    ).sort("date", -1).to_list(100)
+    
+    current_streak = 0
+    longest_streak = 0
+    total_completed = 0
+    
+    today = datetime.now(timezone.utc).date()
+    
+    for i, state in enumerate(all_states):
+        # Count completed tasks
+        completed_today = sum(1 for t in state.get('tasks', []) if t.get('completed'))
+        total_completed += completed_today
+        
+        # Check if all tasks completed
+        all_completed = all(t.get('completed') for t in state.get('tasks', []))
+        
+        state_date = datetime.strptime(state['date'], "%Y-%m-%d").date()
+        expected_date = today - timedelta(days=i)
+        
+        if state_date == expected_date and all_completed:
+            current_streak += 1
+        elif i == 0 and not all_completed:
+            # Today not complete yet, keep checking
+            continue
+        else:
+            break
+    
+    # Calculate longest streak (simplified)
+    longest_streak = max(current_streak, longest_streak)
+    
+    return {
+        "current_streak": current_streak,
+        "longest_streak": longest_streak,
+        "total_tasks_completed": total_completed
+    }
+
+
+
+# Include the router in the main app (after all routes are defined)
 app.include_router(api_router)
 
 app.add_middleware(

@@ -69,17 +69,19 @@ Primary user: User's wife - needs an easy-to-use platform to build an Etsy digit
 ```
 /app
 ├── backend/
-│   ├── server.py         # FastAPI with 30+ endpoints
-│   ├── tools.py          # 15 built-in AI tools
-│   ├── scout_memory.py   # Persistent memory system
+│   ├── server.py          # FastAPI with 40+ endpoints
+│   ├── tools.py           # 15 built-in AI tools
+│   ├── scout_memory.py    # Persistent memory system
 │   ├── scout_evolution.py # Self-evolving tools
+│   ├── etsy_integration.py # Etsy API OAuth & client
+│   ├── pdf_export.py      # PDF report generator
 │   └── requirements.txt
 ├── frontend/
 │   └── src/
 │       ├── components/
-│       │   ├── Scout.js      # Main Scout AI (replaces AICoach)
+│       │   ├── Scout.js       # Main Scout AI
 │       │   ├── Layout.js
-│       │   └── DailyTasks.js
+│       │   └── DailyTasks.js  # Persistent task tracker
 │       └── pages/
 │           ├── Dashboard.js
 │           ├── NicheResearch.js
@@ -89,7 +91,8 @@ Primary user: User's wife - needs an easy-to-use platform to build an Etsy digit
 │           ├── SocialMedia.js
 │           ├── StoreTracker.js
 │           ├── Resources.js
-│           └── QuickStartGuide.js
+│           ├── QuickStartGuide.js
+│           └── Settings.js    # Etsy + Export settings
 ├── README.md
 ├── SUCCESS_GUIDE.md
 └── PLATFORM_REVIEW.md
@@ -100,12 +103,13 @@ Primary user: User's wife - needs an easy-to-use platform to build an Etsy digit
 ## Pending/Backlog
 
 ### P1 (High Priority)
-- [ ] Daily Tasks Persistence - Save checklist progress across sessions
+- [x] Daily Tasks Persistence - Save checklist progress across sessions ✅ COMPLETE
 
 ### P2 (Medium Priority)
+- [x] PDF Export feature ✅ COMPLETE
+- [x] Etsy API Integration (foundation) ✅ COMPLETE - needs API key
 - [ ] Custom domain integration
 - [ ] User authentication system
-- [ ] Export to PDF feature
 
 ### P3 (Future)
 - [ ] Etsy API integration (if user gets API key)

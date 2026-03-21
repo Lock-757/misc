@@ -10,6 +10,7 @@ import StoreTracker from './pages/StoreTracker';
 import Resources from './pages/Resources';
 import StoreAnalyzer from './pages/StoreAnalyzer';
 import QuickStartGuide from './pages/QuickStartGuide';
+import Settings from './pages/Settings';
 
 function App() {
   return (
@@ -25,6 +26,7 @@ function App() {
           <Route path="/store" element={<StoreTracker />} />
           <Route path="/resources" element={<Resources />} />
           <Route path="/analyzer" element={<StoreAnalyzer />} />
+          <Route path="/settings" element={<Settings />} />
         </Routes>
       </BrowserRouter>
     </div>

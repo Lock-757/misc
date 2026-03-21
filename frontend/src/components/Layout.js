@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, BarChart3 } from 'lucide-react';
+import { Home, Lightbulb, Package, Sparkles, Share2, Store, BookOpen, TrendingUp, BarChart3, Settings } from 'lucide-react';
 import Scout from './Scout';
 
 const Layout = ({ children, title }) => {
@@ -14,6 +14,7 @@ const Layout = ({ children, title }) => {
     { name: 'Social Media', path: '/social', icon: Share2 },
     { name: 'Store Tracker', path: '/store', icon: Store },
     { name: 'Resources', path: '/resources', icon: BookOpen },
+    { name: 'Settings', path: '/settings', icon: Settings },
   ];
 
   return (
