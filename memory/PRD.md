@@ -35,39 +35,32 @@ Primary user: User's wife - needs an easy-to-use platform to build an Etsy digit
 - [x] Quick Start Guide
 - [x] SUCCESS_GUIDE.md documentation
 
-### Phase 3: AI Tools System (Complete - March 21, 2026)
-- [x] **15 AI Tools** integrated into AI Coach:
+### Phase 3: Scout AI System (Complete - March 21, 2026)
+- [x] **Renamed AI Coach to "Scout"** - intelligent business partner
+- [x] **15 Built-in AI Tools** integrated into Scout
+- [x] **Persistent Memory System:**
+  - Remembers all conversations across sessions
+  - Learns patterns from user behavior
+  - Builds context for personalized responses
+  - Tracks tool usage and preferences
   
-  **Research Tools:**
-  - search_etsy: Search Etsy for products, pricing, trends
-  - search_pinterest: Find design inspiration and trends
-  - analyze_trends: Market trend analysis for keywords
+- [x] **Self-Evolving Tools:**
+  - Scout can propose new tools based on patterns
+  - Auto-create mode (tools created but disabled until approved)
+  - Full autonomy mode (with confirmation for dangerous actions)
   
-  **Database Tools:**
-  - save_niche: Save promising niches to tracker
-  - save_product_idea: Store product ideas
-  - get_saved_research: Retrieve all saved data
-  - update_task: Mark tasks complete
-  - log_milestone: Record achievements
+- [x] **Controlled Autonomy Settings:**
+  - Toggle: Memory enabled/disabled
+  - Toggle: Learning enabled/disabled
+  - Toggle: Auto-create tools
+  - Toggle: Require approval for auto-created tools
+  - Toggle: Full autonomy (with "Are you sure?" confirmation)
   
-  **Planning Tools:**
-  - create_daily_plan: Personalized daily tasks
-  - set_goal: Set weekly/monthly goals
-  - get_progress: View overall stats
-  
-  **Content Tools:**
-  - draft_listing: Create listing structures
-  - draft_email: Customer email templates
-  - create_social_post: Social media content
-  
-  **Export Tools:**
-  - export_research: Export all data as summary
-
-- [x] Apple-style AI Coach UI with:
-  - Smart action categories
-  - One-tap tool triggers
-  - Clean, modern interface
-  - Tool execution indicators
+- [x] **Apple-style UI:**
+  - Settings panel with toggle switches
+  - Pending tools approval interface
+  - Memory & insights viewer
+  - Clean, modern design
 
 ---
 
@@ -76,13 +69,15 @@ Primary user: User's wife - needs an easy-to-use platform to build an Etsy digit
 ```
 /app
 ├── backend/
-│   ├── server.py      # FastAPI with 25+ endpoints
-│   ├── tools.py       # AI Tool system (15 tools)
+│   ├── server.py         # FastAPI with 30+ endpoints
+│   ├── tools.py          # 15 built-in AI tools
+│   ├── scout_memory.py   # Persistent memory system
+│   ├── scout_evolution.py # Self-evolving tools
 │   └── requirements.txt
 ├── frontend/
 │   └── src/
 │       ├── components/
-│       │   ├── AICoach.js    # Smart AI with tools
+│       │   ├── Scout.js      # Main Scout AI (replaces AICoach)
 │       │   ├── Layout.js
 │       │   └── DailyTasks.js
 │       └── pages/

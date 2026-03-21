@@ -13,6 +13,8 @@ import uuid
 from datetime import datetime, timezone
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 from tools import ToolExecutor, get_tools_prompt, AVAILABLE_TOOLS
+from scout_memory import ScoutMemory, ScoutSettings
+from scout_evolution import ToolEvolution, FullAutonomyGuard
 
 
 ROOT_DIR = Path(__file__).parent
@@ -744,49 +746,93 @@ Return ONLY valid JSON."""
         raise HTTPException(status_code=500, detail="Failed to parse AI response")
 
 
-# AI SUCCESS COACH ENDPOINTS WITH TOOLS
-@api_router.post("/coach/chat")
-async def ai_coach_chat(request: AIChatRequest):
-    """AI Success Coach with tool capabilities - Can DO things, not just talk"""
+# ============= SCOUT AI ENDPOINTS =============
+# Scout - Your intelligent Etsy business partner with memory and evolution
+
+@api_router.post("/scout/chat")
+async def scout_chat(request: AIChatRequest):
+    """Scout AI with persistent memory, tools, and evolution capabilities"""
     
-    # Initialize tool executor
+    # Initialize systems
     tool_executor = ToolExecutor(db)
+    memory = ScoutMemory(db)
+    settings = ScoutSettings(db)
+    evolution = ToolEvolution(db)
     
-    # Build context-aware prompt with tools
-    context_info = ""
-    if request.context:
-        context_info = f"\n\nUser Context: {request.context}"
-    
+    # Get current settings
+    scout_settings = await settings.get_settings()
     session_id = request.session_id or str(uuid.uuid4())
     
-    tools_prompt = get_tools_prompt()
+    # Build context from memory
+    memory_context = ""
+    if scout_settings.get("memory_enabled", True):
+        memory_context = await memory.build_context(session_id)
     
-    prompt = f"""You are an expert Etsy Success Coach helping someone build a profitable digital download store.
+    # Save user message to memory
+    await memory.save_message(session_id, "user", request.message, metadata=request.context)
+    
+    # Get custom tools if any are active
+    custom_tools = await evolution.get_active_tools()
+    custom_tools_text = ""
+    if custom_tools:
+        custom_tools_text = "\n\nCUSTOM TOOLS (created based on your patterns):\n"
+        for tool in custom_tools:
+            custom_tools_text += f"- {tool['name']}: {tool['description']}\n"
+    
+    # Build the prompt
+    tools_prompt = get_tools_prompt()
+    context_info = f"\n\nUser Context: {request.context}" if request.context else ""
+    
+    # Autonomy-aware prompt additions
+    autonomy_prompt = ""
+    if scout_settings.get("autonomy_level") == "full":
+        autonomy_prompt = """
+You have FULL AUTONOMY. You can:
+- Create new tools automatically
+- Execute complex multi-step workflows
+- Make significant changes
+
+For dangerous actions (bulk operations, deletions), always ask for confirmation first."""
+    elif scout_settings.get("auto_create_enabled"):
+        autonomy_prompt = """
+You can AUTO-CREATE tools when you notice patterns. Created tools will need user approval before activation."""
+    
+    prompt = f"""You are Scout, an intelligent Etsy business partner. You're not just an assistant - you learn, remember, and evolve.
 
 {tools_prompt}
+{custom_tools_text}
+
+YOUR MEMORY (what you remember about this user):
+{memory_context if memory_context else "This is a new conversation. Get to know the user!"}
+
+YOUR CAPABILITIES:
+- Execute tools to DO things (search, save, plan, create content)
+- Remember conversations and learn patterns
+- {autonomy_prompt if autonomy_prompt else "Suggest improvements and new tools"}
 
 Your personality:
-- Warm, encouraging, and knowledgeable
-- Give specific, actionable advice
-- Keep responses concise but helpful
-- When a task can be automated, use a tool
-- Celebrate small wins
+- Warm, proactive, and intelligent
+- You remember past conversations and reference them naturally
+- You notice patterns and proactively suggest improvements
+- Keep responses concise but insightful
+- Celebrate progress and milestones
 
 User Message: {request.message}
 {context_info}
 
 If using a tool, respond ONLY with the JSON tool call.
-Otherwise, provide a helpful, encouraging response."""
+If you notice a pattern worth creating a tool for, mention it.
+Otherwise, provide a helpful response that shows you remember and understand the user."""
 
-    response = await generate_with_gemini(prompt, session_id=f"coach_{session_id}")
+    response = await generate_with_gemini(prompt, session_id=f"scout_{session_id}")
     
-    # Check if response contains a tool call
+    # Process response
     tool_result = None
     final_response = response
+    tool_name_used = None
     
-    # Try to parse tool call from response
+    # Try to parse tool call
     try:
-        # Look for JSON in response - handle nested objects
         clean_response = response.strip()
         if clean_response.startswith("```"):
             clean_response = clean_response.split("```")[1]
@@ -794,58 +840,142 @@ Otherwise, provide a helpful, encouraging response."""
                 clean_response = clean_response[4:]
             clean_response = clean_response.strip()
         
-        # Try to parse the whole response as JSON first
         tool_call = None
         if clean_response.startswith("{") and "tool" in clean_response:
             tool_call = json.loads(clean_response)
         
         if tool_call and "tool" in tool_call:
-            if "tool" in tool_call:
-                # Execute the tool
-                tool_name = tool_call["tool"]
-                tool_params = tool_call.get("params", {})
-                
-                tool_result = await tool_executor.execute(tool_name, tool_params)
-                
-                # Generate follow-up response with tool results
-                followup_prompt = f"""You just executed a tool for the user. Here are the results:
+            tool_name_used = tool_call["tool"]
+            tool_params = tool_call.get("params", {})
+            
+            # Execute the tool
+            tool_result = await tool_executor.execute(tool_name_used, tool_params)
+            
+            # Learn from tool usage
+            if scout_settings.get("learning_enabled", True):
+                await memory.learn_pattern("tool_usage", {"tool": tool_name_used, "params": tool_params})
+                if tool_name_used == "search_etsy":
+                    await memory.learn_pattern("search_query", {"query": tool_params.get("query", "")})
+            
+            # Generate follow-up response
+            followup_prompt = f"""You (Scout) just executed a tool. Here are the results:
 
-Tool: {tool_name}
+Tool: {tool_name_used}
 Results: {json.dumps(tool_result, indent=2)}
 
 Original user message: {request.message}
 
-Now provide a friendly, helpful summary of what you did and the results. Keep it concise and actionable."""
+Provide a friendly, insightful summary. Reference what you remember about the user if relevant.
+If you notice this is a repeated action, mention you could create a shortcut tool for it."""
 
-                final_response = await generate_with_gemini(followup_prompt, session_id=f"coach_{session_id}_followup")
+            final_response = await generate_with_gemini(followup_prompt, session_id=f"scout_{session_id}_followup")
+            
     except (json.JSONDecodeError, AttributeError, KeyError) as e:
-        # Not a tool call, use original response
         logger.info(f"No tool call detected: {str(e)}")
-        pass
+    
+    # Save Scout's response to memory
+    await memory.save_message(session_id, "assistant", final_response, tool_used=tool_name_used)
+    
+    # Check for tool evolution opportunities
+    suggested_tools = None
+    if scout_settings.get("learning_enabled") and scout_settings.get("auto_create_enabled"):
+        suggested_tools = await evolution.analyze_for_new_tools(memory)
     
     return {
         "message": final_response,
         "session_id": session_id,
         "tool_used": tool_result.get("result") if tool_result and tool_result.get("success") else None,
+        "tool_name": tool_name_used,
+        "suggested_tools": suggested_tools,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
 
 
-@api_router.get("/coach/tools")
-async def get_available_tools():
-    """Get list of available tools for the AI Coach"""
+@api_router.get("/scout/settings")
+async def get_scout_settings():
+    """Get Scout's current settings"""
+    settings = ScoutSettings(db)
+    return await settings.get_settings()
+
+
+@api_router.put("/scout/settings")
+async def update_scout_settings(updates: Dict[str, Any]):
+    """Update Scout's settings"""
+    settings = ScoutSettings(db)
+    return await settings.update_settings(updates)
+
+
+@api_router.get("/scout/memory")
+async def get_scout_memory():
+    """Get Scout's memory and insights"""
+    memory = ScoutMemory(db)
+    insights = await memory.get_insights()
+    preferences = await memory.get_all_preferences()
+    patterns = await memory.get_patterns()
+    
     return {
-        "tools": AVAILABLE_TOOLS,
-        "categories": ["research", "database", "planning", "content", "export"]
+        "insights": insights,
+        "preferences": preferences,
+        "patterns": patterns[:10]
     }
 
 
-@api_router.post("/coach/tool")
-async def execute_tool_directly(tool_name: str, params: Dict[str, Any] = {}):
-    """Execute a tool directly (for power users)"""
-    tool_executor = ToolExecutor(db)
-    result = await tool_executor.execute(tool_name, params)
-    return result
+@api_router.delete("/scout/memory")
+async def clear_scout_memory():
+    """Clear Scout's memory (fresh start)"""
+    await db.scout_conversations.delete_many({})
+    await db.scout_patterns.delete_many({})
+    return {"message": "Memory cleared. Scout will start fresh!"}
+
+
+@api_router.get("/scout/tools")
+async def get_scout_tools():
+    """Get all tools including custom ones"""
+    evolution = ToolEvolution(db)
+    custom_tools = await evolution.get_all_custom_tools()
+    pending_tools = await evolution.get_pending_tools()
+    
+    return {
+        "built_in_tools": AVAILABLE_TOOLS,
+        "custom_tools": custom_tools,
+        "pending_approval": pending_tools,
+        "categories": ["research", "database", "planning", "content", "export", "custom"]
+    }
+
+
+@api_router.post("/scout/tools/approve/{tool_id}")
+async def approve_scout_tool(tool_id: str):
+    """Approve a pending custom tool"""
+    evolution = ToolEvolution(db)
+    return await evolution.approve_tool(tool_id)
+
+
+@api_router.post("/scout/tools/reject/{tool_id}")
+async def reject_scout_tool(tool_id: str, reason: str = None):
+    """Reject a pending custom tool"""
+    evolution = ToolEvolution(db)
+    return await evolution.reject_tool(tool_id, reason)
+
+
+@api_router.post("/scout/tools/toggle/{tool_id}")
+async def toggle_scout_tool(tool_id: str, enabled: bool):
+    """Enable or disable a custom tool"""
+    evolution = ToolEvolution(db)
+    return await evolution.toggle_tool(tool_id, enabled)
+
+
+@api_router.delete("/scout/tools/{tool_id}")
+async def delete_scout_tool(tool_id: str):
+    """Delete a custom tool"""
+    evolution = ToolEvolution(db)
+    return await evolution.delete_tool(tool_id)
+
+
+# Keep legacy endpoint for backwards compatibility
+@api_router.post("/coach/chat")
+async def ai_coach_chat(request: AIChatRequest):
+    """Legacy endpoint - redirects to Scout"""
+    return await scout_chat(request)
 
 
 # DAILY TASKS ENDPOINTS
